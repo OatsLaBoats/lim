@@ -1,0 +1,23 @@
+# Memory managment inferred
+let main : IO Unit =
+    let s1 = "1000" in
+    let s2 = String.append s1 "100" in # append requires a owned type so s1 will be moved
+    let s3 = s1 in # if we asign s1 here then s2 will require a copy and this will be a ref
+
+# Memory managment borrows
+let main : IO Unit =
+    let s1 = "1000" in
+    let s2 = String.append !s1 "100" in # explicitly copying
+    let s3 = &s1 in # Explicitly borrowing
+
+# Memory managment unique
+let main : IO Unit =
+    let s1 = "1000" in
+    let (s1, s2) = String.append s1 "100" in
+    let s3 = s1 in
+
+# Memory managment linear
+
+# Memory managment proofs
+
+# Maybe just use a GC

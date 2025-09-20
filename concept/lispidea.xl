@@ -1,0 +1,37 @@
+(import std/io)
+(import std/io as io) # Now we can access with io:write-to-file
+
+# Can compile to many different targets such as: Native C/LLVM, Wasm, .NET, JVM, javaScript, Lua bytecode
+
+# Supports type annotations for optimization otherwise values are dynamic
+(sig add-int (Int Int) Int)
+
+(fun add-int (a b)
+    (+ a b))
+
+(operator divide-or-zero 10)
+
+# Sweet expressions are supported
+(fun complex-math (a b)
+    {1 divide-or-zero a + b - a / b * a}) # Divide or zero is treated like an operator
+
+(record Person
+    (of first-name String) # Optional types if you want to optimize
+    (of last-name)
+    (of age Int))
+
+(method Person to-string (self)
+    ())
+
+# tests can be written like this
+(test records
+    (let lyra (Person:new "Lyra" "Finder" 25)
+    (let first-name (Person:first lyra)
+    (let last-name lyra.last)
+    (write-line (+ first-name last-name)))))
+    
+(test structs
+    (let my-name (Name:new "Lyra" "Finder")))
+
+(fun main ()
+    (write-line "Hello World"))

@@ -1,0 +1,450 @@
+# Amazing monad example: Computation in a context https://www.youtube.com/watch?v=A-qGGag3Mt8
+
+# No GC is important maybe proofs can be used to prove some code is safe?
+# Linear types seem useful
+# Linear types could be used to implement certain things like safe RealWorld
+
+# We allow ownership tags for optimization and for compiler builtins
+#-------------------------------------------------------------------------------------------------
+
+extern addInt : Int -> owned Int -> owned Int
+
+let MyType : Type -> Type = \a -> record {
+    T : Type, # We can store types as well
+    field1 : Int,
+    field2 : a,
+}
+
+let MyType (a : Type) : Type = record {
+    T : Type,
+    field1 : Int,
+    field2 : a,
+}
+
+let myTypeInt = makeRecordConstructor (MyType Int)
+
+let s : MyType Int = { T = String, field1 = 120, field2 = 20 }
+let s = myTypeInt String 120 20
+
+let MyType (a : Type) : Type = enum {
+    some : a -> MyType a,
+    none : MyType a,
+}
+
+# Not sure what the naming convention between types and modules should be
+List # Type name
+@Std.@List.append
+List.T
+
+# Maybe we can have a feature where record instances can be used as types
+record _MaybeModule
+    # This is just an alias that tells the compiler to use this in place of the name this way we don't have to use List.T
+    | T : DefaultType
+
+# underscore is the convention for private fields of modules
+enum _MaybeType (a : Type)
+    | some : a -> _MaybeType a
+    | none : _MaybeType a
+
+let Maybe : _MaybeModule = { T = _MaybeType }
+
+# Now we can just use it like this
+let f (m : Maybe Int) : Int = Maybe.unwrap m
+
+# Or use it the old way
+let f (m : Maybe.T Int) : Int = Maybe.unwrap m
+
+# Using module syntax, brackets make sense because in a way you are declaring an instance of a record
+mod List {
+    let T : DefaultType = _MaybeType
+
+    # If the type is created inline. Since enum is just a shorthand for let syntax you can just specify the exact type so it doesn't default to 'Type'
+    enum T (a : Type) : DefaultType
+        | some : a -> T a
+        | none : T a
+    
+    let T : DefaultType = enum (a : Type)
+        | some : a -> T a
+        | none : T a
+}
+
+# We need some way to include data into types rather then the contents they can be stored in parentheses like this
+# List is basically a constructor and as such it can be pattern matched in signatures
+# If we do this then it makes sense to always include all the data you want to store in your type in the parens
+# This allows you to use it in the type and also eliminated the need for phantom data
+# Keep in mind that this is optional, if the type uses these parameters then the compiler infers it and stores the value in the type atuomatically
+let List (a : Type) (n : Nat) : Type = enum a n {
+    nil : List a 0,
+    cons : a -> List a (n - 1) -> List a n,
+}
+
+# The parens are no needed for this type since both a and n are used in the enum and the compiler will infer it
+let List (a : Type) (n : Nat) : Type = enum {
+    nil : List a 0,
+    cons : a -> List a (n - 1) -> List a n,
+}
+
+# In theory this means that you can create a type called PhantomData and use it instead
+let PhantomData {a : Type} (v : a) : Type = record (v) {}
+
+let EmptyStruct {a : Type} : Type = record {
+    _ : PhantomData a, # Now this struct is 0 bytes but it will still fail type checking
+    _ : a, # This is different because this actually will exist in memory as padding
+}
+
+# Here is a demonstration of the pattern matching
+# Since l1 is not a value the compiler knows to extract it from the type
+let append {a : Type} (xs : List a l1) (ys : List a l2) : List a (l1 + l2) = undefined
+
+# Pattern matching on all functions doesn't make sense
+# Maybe we can have a special type of function that can be pattern matched
+# def is a function but it has to always return a type and will automatically store values in said type
+enum List (a : Type) (n : Nat) {
+    nil : List a 0,
+    cons : a -> List a (n - 1) -> List a n,
+}
+
+# Trying some GADS
+enum Expr (a : Type)
+    | intLit : Int -> Expr Int
+    | floatLit : Float -> Expr Float
+    | stringLit : String -> Expr String
+    | add : Expr a -> Expr a -> Expr a
+    | print : Expr String -> Expr Unit
+
+# Constructing a valid tree
+let floatTree : Expr Float = add (floatLit 10.0) (floatLit 20.0)
+
+# invalid tree because it expects only floats
+let floatTree : Expr Float = add (floatLit 10.0) (add (intLit 20) (intLit 10) : Expr Int)
+
+# Normal tree with no type safety. Invalid trees can be constructed
+enum Expr
+    | intLit : Int -> Expr
+    | floatLit : Float -> Expr
+    | stringLit : String -> Expr
+    | add : Expr -> Expr -> Expr
+    | print : Expr -> Expr
+
+# This will compile now
+let floatTree : Expr = add (floatLit 10.0) (add (intLit 20) (intLit 10))
+
+# I am thinking of alternative syntax for types
+enum List (a : Type) (n : Nat)
+    | nil : List a 0 
+    | cons : a -> List a (n - 1) -> List a n
+    | something (n : Int) (x : List a n) : List a n # other syntax
+
+record Person
+    | name : String
+    | age : Int
+
+struct Entity
+    | id : I32
+    | gen : I32
+
+union Value
+    | String
+    | Int
+
+# How pattern matching works on unions
+case value
+    of String s => undefined
+    of Int i => undefined
+
+let Alias = Entity
+
+# The above is just syntactic sugar for this
+let List : Type =
+    enum (a : Type) (n : Nat)
+        | nil : List a 0 
+        | cons : a -> List a (n - 1) -> List a n
+
+# Using a special keyword
+# alias is basically let but for types
+# Wouldn't this mean we can just use the old syntax?
+alias MyAlias (a : Type) = Maybe a
+
+# This way we can have a better syntax
+def Maybe (a : Type) = enum {
+    some : a -> Maybe a
+    none : Maybe a
+}
+
+# It will store all required meta data on it's own or match it to the type
+def SomeType (n : Nat) = createType "fromThis"
+
+# This is different since we can't pattern match on functions. If no pattern matching is done then this works
+# otherwise use an alias.
+# Maybe let aliases should be pattern matchable if 
+let MyAlias (a : Type) : Type = Maybe a
+
+# Lets see how it interacts with modules
+
+# Way one declare outside use an alias
+mod @List {
+    # The issue I see here is that modules are records undernearth so how do we make fields pattern matchable
+    # Maybe stuff like alias, record, enum, let are all the same just a value but with different semantics and can be part of records
+    def T = List # Alias can also curry types no need to type: alias T {a : Type} (n : Nat)
+
+    # We can now use T in place of List
+    let append {a : Type} (l1 : T a n1) (l2 : T a n2) : T a (n1 + n2) = undefined
+}
+
+def MyAlias = List
+
+let a : List Int 10
+
+# I need to find a way to pattern match on regular functions
+# Otherwise things are impossible. This is how that would work.
+# You are not pattern matching on the function but the result
+let SpecialList (x : Bool) : Type =
+    if x then
+        enum (a : Type) (n : Nat) {
+            nil : Self a 0, # nil : SpecialList true a 0
+            cons : a -> Self a (n - 1) -> Self a n,
+        }
+    else
+        enum (a : Type) {
+            nil : Self a, # nil : SpecialList false a
+            cons : a -> Self a -> Self a,
+        }
+
+# This method means we can pattern match on the type not the function!!!
+let L : Type = SpecialList true
+let appendS (l1 : L Int n) (l2 : L Int n1) : L Int (n + n1) = undefined
+
+# I think records and modules need to be separated
+# Modules are similar to records but only exist at compile time and can't be instanciated
+# But then how does meta programming work?
+mod @MyMod {
+
+}
+
+# I am starting to think this isn't really compatible with meta programming
+# This means we can do somthing like this just file
+record Data {
+    # By default we have normal fields
+    field1 : Int,
+    field4 : Type, # Remember that types only exist at compile time
+
+    f (a : field4 field1) : Int,
+}
+
+# Way two declare inside use an alias outside
+mod @List {
+    enum T (a : Type) (n : Nat) = enum {
+        nil : T a 0,
+        cons : a -> T a (n - 1) -> T a n,
+    }
+
+    # We can now use T in place of List
+    let append {a : Type} (l1 : T a n1) (l2 : T a n2) : T a (n1 + n2) = undefined
+}
+
+alias List = @List.T
+# Now we can only access nil and cons by doing @List.nil
+
+# We can use both aliases this way
+let sum2 (a : List Int 10) (b : @List.T Int 10) : Int = undefined
+
+# Proofs
+enum Email (p : Proof) {
+    complete : String -> Email p
+    fragmented : String -> String -> Email p
+}
+
+let isEmailValid (address : String) : Bool = undefined
+let isEmailValidProof (address : String) : Proof =
+    if isEmailValid then Proof.valid else Proof.invalid
+
+let mkEmail (address : String) : Email (isEmailValidProof address) =
+    complete address
+
+# Proof checking can be bypassed like this by doing this
+let mkEmailUnsafe (address : String) : Email Proof.valid =
+    complete address
+
+# Accepting a type with a proof, since Proof is special we don't need to match it. invalid proofs can not exist in the type system
+let sendEmail (contents : String) (email : Email _) : IO () = undefined
+
+# By this is equivilant to the above
+let sendEmail (contents : String) (email : Email Proof.valid) : IO () = undefined
+
+# Maybe the compiler doesn't even need you to type anything at all if the type is not the return type because it will be valid no matter what.
+let sendEmail (contents : String) (email : Email) : IO () = undefined
+
+let main =
+    let email = mkEmail "lyra@example.at" in # Compiler doesn't complain we know the value at compile time
+    let input = $readLine in
+
+    # We have to manually check the proof since input is not known using pattern matching
+    case isEmailValidProof input
+        of Proof.valid =>
+            # You can in theory do this without the proof type but proofs are special in that they have to be valid
+            let email : Email Proof.valid = mkEmail input in 
+            printLn "made email"
+        of _ =>
+            printLn "no email"
+
+# You can do things without contracts to
+# Using in a function
+# The compiler ensures that the returned list has the combined length
+let append {a : Type} (l1 : List a n1) (l2 : List a n2) : List a (n1 + n2) = undefined
+
+# This should also be able to support the meta programming
+def List (a : Type) (n : Nat) =
+    makeListType a n
+
+# How do we describe non empty lists?
+let head {a : Type} (xs : List a ) : List a (n - 1)
+
+# This type of pattern matching also allows us to extract the type
+let getInnerType (_ : List a _) : Type = a
+
+# Or you can use the type api instead
+let getInnerType (l : List _ _) : Type = getType l >> getTypeData "a"
+
+# An example of how gadts would be implemented
+let Expr (p : Type) : Type = enum {
+    # Maybe it should be done like this instead!
+    # This means that this value is part of the type not an actual field!
+    _p := p,
+
+    litI : Int -> Expr Int,
+    litF : Float -> Expr Float,
+
+    addI : Expr Int -> Expr Int -> Expr Int,
+    addF : Expr Float -> Expr Float -> Expr Float,
+
+    functionCall : String -> List (Expr Any) -> Expr Any, # generic parts can still be written normally
+    varAccess : String -> Expr Any,
+}
+
+# This makes this into a type error as litF returns an (Expr Float) but addI expects two (Expr Int)
+let a = addI (litI 10) (litF 10.0)
+
+# Empty types
+let a : Either Int Empty = left 10 # Makes it impossible to ever reach the right part of either if you try to extract it it will error at compile time
+let b = case a
+    of Left x => printLn x
+    of Right x => printLn x # Error we tried to access an empty part of Either
+
+let instance = MyType String
+
+# Modules are just singleton instances of records. They are basically syntactic sugar and since they are just records you can in theory
+# instance and return a new module from a function.
+mod MyMod {
+    let f x y : Int -> Int -> Int = x * y
+}
+
+let MyModT = typeOf MyMod
+
+# This is the same as
+let @MyModT : Type = record {
+    f : Int -> Int -> Int
+}
+
+let @MyMod : @MyModT = {
+    f = \x y -> x * y,
+}
+
+let usingMod = @MyMod.f 1 0
+
+# Since type functions and modules are all in the same namespace we need some way to represent them
+# This is just naming convention
+
+# Types
+let Int = record {}
+
+# Modules
+mod @Int {}
+
+# Variables
+let int = 10
+
+# We can alias
+let MyAlias = MyMod
+
+let main : IO Unit =
+    println "Hello"
+
+# This function syntax always requires types to be provided
+# The type is: Type -> Int -> Int -> Int
+let add {a : Type} (x : Int) (y : Int) : Int =
+    x + y
+
+# Keep in mind that this still allows some limited pattern matching on params
+# the type is: (Type, Int, Int) -> Int
+let add (a : Type, x : Int, y : Int) : Int = x + y
+
+# let is just a variable binding and does not offer that kind of syntax
+let add = \a x y -> x + y
+
+# Almost anything can be used to make an identifier
+# Operators are just identifiers with infix synatax as such there need to be spaces between operators
+
+#example
+let head? {a : Type} (lst : List a) : Maybe a =
+  case lst
+    of Nil => None
+    of Cons _ x => Some x
+
+let a = head? [1, 2, 3, 4]
+
+# How type classes are done
+# Language looks and tries to fill in addA with the newest visible record instance that satisfies that contains the functionality of "Add a"
+
+# To create an instance you have to be explicit
+# Let in this case is just an instance that we can pass manually
+let addForInt : Add Int = {
+    add = \x y -> c_add x y
+}
+
+# This is like let but makes addForInstance visible
+inst addForIntInst = addForInt
+
+# oneliner
+inst addForIntInst : Add Int = {
+    add = \x y -> c_add x y
+}
+
+let myAdd {a : Type} {{addA : Add a}} (x : a) (y : a) : a =
+    addA.add x y
+
+# Calling the function
+myAdd 10 20 # inferred will use the addForIntInst 
+myAdd {a = Int} 10 20 # infer the instance 
+myAdd {{addA = addForInt}} 10 20 # Explicit instance passing
+
+# Would be interesting if dependent types could be used for meta programming
+let CreateMyType (v : String) : Type =
+    case v
+        of "Hello" => record { hello : Bool }
+        of _ => record { x : Int }
+
+# This would obviously only work if f is known at compile time
+let addField (t : Type) (f : String) : Type =
+    if Type.isRecord t
+        then Type.addField (f ++ "_crazy") String t
+        else t
+
+let main =
+    let s = "Hello" in
+    let R = addField s myRecord in # Works
+
+    let s = $getLn in
+    let R = addField s myRecord in # Doesn't work
+
+    let R if s == "Hello" # Works
+        then addField s myRecord
+        else addField "Hiya" myRecord
+    in
+
+    let r = R { Hello_crazy = "Hello" } in # Doesn't work
+    if s == "Hello" then
+        let r = R { Hello_crazy = "Hello" } in # Works
+        r.Hello_crazy
+    else
+        let r = R { Hiya_crazy = "Hiya" } in
+        r.Hiya_crazy

@@ -1,0 +1,65 @@
+(var deps
+  # We can say that $ is a shorthand for 'list'
+  (list 
+    (dep "std" "latest")
+    "networking"
+    (dep "raylib" "1.0.24")))
+
+# While this a very minimalist lisp it can be used to do basic programming tasks
+# Running some functions like run-command that modify you pc will ask the user for permission before running this way no random stuff will happen
+(function run-cargo ()
+  (run-command "cargo" ($ "build" "--release")))
+
+(function read-config ()
+  (var file-contents (read-file "build.json"))
+  (var is-valid (json-get-bool "settings.should_build"))
+  (when is-valid
+    (do-something)))
+
+(var targets [
+  "native-llvm"
+  "native-c"
+  "native-tb"
+  "wasm"
+  "lua"
+  "jvm"
+  "clr"])
+
+(var list-a (list 1 "2" 3))
+(var list-b [1 "2" 3])
+
+(var map-a
+  (map
+    (pair "key1" "value1")
+    (: 2 "value2")))
+
+(var map-b {
+  "key1" : "value1"
+  2 : "value2"})
+
+(var a-keyword `hello) # This is basically a string without the quotes
+(var map-b {
+  `hello : "value1" # Enables this kind of notation
+})
+
+# Dont syntax works on maps too
+(var hvalue map-b.hello) # This will match on the string "hello" or `hello
+
+(function some-basic-mutability ()
+  (var my-string "hello")
+  (= my-string "World") # You can mutate values like this
+  (var my-int 10)
+  (+= my-int 20) # other functions that mutate
+  (-= myint 10)
+  (var my-list [1 "2" 3])
+  (list-push my-list "extra"))
+
+# Variadic arguments
+(function some-func (a b .. rest)
+  (log rest)) # If given (some-func 1 2 3 4 5) it will print: [3 4 5]
+
+(project "my-project" 
+  (version "0.0.3")
+  (dependencies deps)
+  (target (list-get targets 1))
+  (execute [run-cargo is-valid]))
